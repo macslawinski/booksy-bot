@@ -75,7 +75,7 @@ async def book(client: BooksyClient, storage: Storage, b: BookArgs, chat_id: int
         try:
             res = await client.book(b.business_id, b.variant_id, b.staffer_id, b.start)
         except SessionExpired:
-            status = "failed"                     # 401: the server did not act
+            status = "failed"                     # session expired (401 or 403): the server did not act
             raise
         except ApiError as e:
             if e.status is not None and 400 <= e.status < 500:

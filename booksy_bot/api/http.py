@@ -73,6 +73,14 @@ _SAFE_TO_RESEND = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) 
 _MAYBE_SENT = (httpx.ReadTimeout, httpx.WriteTimeout, httpx.ReadError, httpx.RemoteProtocolError)
 
 
+def session_expired(r: httpx.Response) -> bool:
+    """401, or Booksy's 403 {"errors": [{"code": "unauthorized", "field": "access_token", ...}]} (seen 2026-11-30).
+    Any other 403 stays an ApiError: it may be new protection (WAF), not an old token."""
+    if r.status_code == 401:
+        return True
+    return r.status_code == 403 and b'"access_token"' in r.content and b'"unauthorized"' in r.content
+
+
 class HttpCore:
     def __init__(
         self,
@@ -80,7 +88,7 @@ class HttpCore:
         static_headers: Mapping[str, str],
         token_provider: Callable[[], str | None] = lambda: None,
         token_header: str = "Authorization",
-        is_session_expired: Callable[[httpx.Response], bool] = lambda r: r.status_code == 401,
+        is_session_expired: Callable[[httpx.Response], bool] = session_expired,
         timeout: httpx.Timeout = httpx.Timeout(15.0, connect=5.0),
         max_retries: int = 4,
         backoff_base: float = 1.0,
