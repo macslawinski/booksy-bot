@@ -567,7 +567,7 @@ class Bot:
                 continue
             done.add(m.chat_id)
             try:
-                await self.client_for(m.chat_id).time_slots(m.business_id, m.variant_id, today(), today(), m.staffer_id)
+                await self.client_for(m.chat_id).my_bookings()     # time_slots answers even with an expired token
             except SessionExpired:
                 self._alerted.discard(f"token:{m.chat_id}")    # remind again even if told hours ago
                 await self.token_expired(m.chat_id, "⏰ Za niecałą godzinę otwarcie zapisów – autorezerwacja nie zadziała. ")

@@ -91,6 +91,15 @@ def test_session_expired():
         run(make_core(lambda r: httpx.Response(401), []).request("GET", "/x", Ok))
 
 
+def test_booksy_403_expired_token_is_session_expired_other_403_is_not():
+    body = {"errors": [{"code": "unauthorized", "field": "access_token", "description": "Twoja sesja wygasła. Zaloguj się ponownie."}]}
+    with pytest.raises(SessionExpired):
+        run(make_core(lambda r: httpx.Response(403, json=body), []).request("GET", "/x", Ok))
+    with pytest.raises(ApiError) as e:
+        run(make_core(lambda r: httpx.Response(403, text="<html>blocked</html>"), []).request("GET", "/x", Ok))
+    assert not isinstance(e.value, SessionExpired)
+
+
 def test_api_changed_on_schema_mismatch():
     with pytest.raises(ApiChanged):
         run(make_core(lambda r: httpx.Response(200, json={"renamed": True}), []).request("GET", "/x", Ok))

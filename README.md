@@ -60,8 +60,9 @@ Start:
 .venv/Scripts/python -m booksy_bot.bot
 ```
 
-Komendy: `/help`, `/list` (aktywne powiadomienia, przycisk „Zakończ”), `/visits` (wizyty i odwołanie), `/login` (token z telefonu);
-właściciel: `/users`, `/kick ID`.
+Komendy: `/help`, `/list` (aktywne powiadomienia, przycisk „Zakończ”), `/visits` (wizyty i odwołanie), `/login` (token z telefonu),
+`/status` (ostatnie sprawdzenie, czy token działa, najbliższe okno); właściciel: `/users`, `/kick ID`,
+`/rehearse [min]` (próba okna zapisów: tempo jak w oknie, tylko `dry_run/`, nic nie rezerwuje).
 
 Opcjonalnie w `.env`:
 
