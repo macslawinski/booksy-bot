@@ -69,6 +69,7 @@ Opcjonalnie w `.env`:
 - `CHECK_MINUTES=5-10` — jak często sprawdzać (losowo z zakresu, minimum 2).
 - `FAST_WINDOW=1-3 19:55-20:35 10` — dni miesiąca, godziny i co ile sekund (minimum 5) sprawdzać autorezerwacje,
   np. gdy salon otwiera zapisy 1–3 dnia miesiąca ok. 20:00. Poza oknem bot budzi się dokładnie na jego początek.
+  Zamiast dni `R` = tylko pierwszy dzień roboczy miesiąca (pn–pt bez świąt ustawowych), np. `FAST_WINDOW=R 19:59-20:10 5`.
 
 ## Znajomi (wspólny bot)
 
