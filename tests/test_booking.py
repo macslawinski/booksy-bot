@@ -339,6 +339,22 @@ def test_fast_window(monkeypatch):
         FastWindow.parse("1-3 20:35-19:55 10")
 
 
+def test_first_workday_window():
+    from datetime import date
+    from booksy_bot.scheduler import FastWindow, first_workday
+    assert first_workday(2026, 12) == date(2026, 12, 1)         # Tuesday
+    assert first_workday(2027, 1) == date(2027, 1, 4)           # Fri 1.01 New Year, then the weekend
+    assert first_workday(2026, 8) == date(2026, 8, 3)           # Sat 1.08 -> Monday
+    assert first_workday(2024, 4) == date(2024, 4, 2)           # Mon 1.04.2024 = Easter Monday
+    assert first_workday(2021, 6) == date(2021, 6, 1)           # Corpus Christi 2021 was 3.06, not the 1st
+    assert first_workday(2051, 6) == date(2051, 6, 2)           # Thu 1.06.2051 = Corpus Christi
+    w = FastWindow.parse("R 19:59-20:10 5")
+    assert w.workday and w.days == "1. dzień roboczy"
+    assert w.active(datetime(2027, 1, 4, 20, 0, tzinfo=SERVICE_TZ))
+    assert not w.active(datetime(2027, 1, 1, 20, 0, tzinfo=SERVICE_TZ)) and not w.active(datetime(2027, 1, 5, 20, 0, tzinfo=SERVICE_TZ))
+    assert w.next_start(datetime(2026, 12, 2, 12, 0, tzinfo=SERVICE_TZ)) == datetime(2027, 1, 4, 19, 59, tzinfo=SERVICE_TZ)
+
+
 def test_fast_check_only_autobook_monitors(auto_bot):
     from test_bot import add
     bot, storage = auto_bot

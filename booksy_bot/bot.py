@@ -715,7 +715,7 @@ class Bot:
         if w:
             nxt = w.next_start(now)
             when = "trwa teraz" if w.active(now) else (f"najbliższe: {fmt_slot(nxt.isoformat())}" if nxt else "brak w 2 miesiące")
-            lines.append(f"• Okno zapisów: dni {w.first_day}–{w.last_day}, {w.start:%H:%M}–{w.end:%H:%M}, "
+            lines.append(f"• Okno zapisów: {w.days}, {w.start:%H:%M}–{w.end:%H:%M}, "
                          f"co {w.seconds:.0f} s – {when}")
         else:
             lines.append("• Okno zapisów: nie ustawione (FAST_WINDOW)")
@@ -796,7 +796,7 @@ async def run() -> None:
     except TelegramError as e:
         log.warning("telegram: %s", e)
     log.info("bot started; checking every %.0f-%.0f min%s", lo / 60, hi / 60,
-             f"; autobook every {window.seconds:.0f}s on days {window.first_day}-{window.last_day} "
+             f"; autobook every {window.seconds:.0f}s on {window.days} "
              f"{window.start:%H:%M}-{window.end:%H:%M}" if window else "")
     try:
         await asyncio.gather(bot.updates_loop(), bot.monitor_loop(lo, hi, window))
