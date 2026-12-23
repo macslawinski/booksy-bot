@@ -8,6 +8,7 @@ from booksy_bot.timezones import service_wall_clock
 
 BASE_URL = "https://pl.booksy.com/core/v2/customer_api"
 ANY_STAFFER = -1
+VISITS_PAGE = 100          # my_bookings asks for one page; a full page may not be the whole list
 
 
 class BooksyClient:
@@ -68,7 +69,7 @@ class BooksyClient:
             return self._bookings[1]
         writes = self._writes
         r = await self._http.request("GET", "/me/bookings", BookingsResponse,
-                                     params={"bookings_page": 1, "bookings_per_page": 100, "state": "active"})
+                                     params={"bookings_page": 1, "bookings_per_page": VISITS_PAGE, "state": "active"})
         if writes == self._writes:          # a booking/cancel sent meanwhile may not be in this list
             self._bookings = (time.monotonic(), r)
         return r

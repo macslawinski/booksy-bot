@@ -1,10 +1,13 @@
 """Response models. Fields the bot relies on are required, so a renamed/removed field raises ApiChanged instead of a silent None."""
 import datetime as dt
+import logging
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from booksy_bot.timezones import local_slot
+from booksy_bot.timezones import NonexistentLocalTime, local_slot
+
+log = logging.getLogger("api")
 
 
 class _Model(BaseModel):
@@ -22,8 +25,15 @@ class Day(_Model):
     working_day: Any = None             # only null observed so far
 
     def starts(self) -> list[dt.datetime]:
-        """Slot start times as timezone-aware datetimes; DST handled in one place."""
-        return [local_slot(self.day, s.at) for s in self.slots]
+        """Slot start times as timezone-aware datetimes; DST handled in one place.
+        A time skipped by the March jump cannot be booked: left out, so it does not hide the other slots."""
+        out = []
+        for s in self.slots:
+            try:
+                out.append(local_slot(self.day, s.at))
+            except NonexistentLocalTime as e:
+                log.warning("slot skipped: %s", e)
+        return out
 
 
 class TimeSlotsResponse(_Model):

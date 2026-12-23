@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from booksy_bot import timezones
 from booksy_bot.api.client import ANY_STAFFER
 from booksy_bot.cli import business_id_arg
 from booksy_bot.storage import DAY_END, Monitor
@@ -89,6 +90,11 @@ class Query:
             raise ValueError(f"liczba dni 1–{MAX_DAYS}")
         if not 0 <= out.time_from < out.time_to <= DAY_END:
             raise ValueError("zły zakres godzin")
+        if out.date_from and out.date_to:                    # parse_dates checks typed dates; commands can be typed too
+            if out.date_to < out.date_from:
+                raise ValueError("data końcowa jest przed początkową")
+            if (out.date_to - max(out.date_from, timezones.today())).days >= MAX_DAYS:
+                raise ValueError(f"zakres najwyżej {MAX_DAYS} dni")
         return out
 
     @classmethod

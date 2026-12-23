@@ -1,6 +1,6 @@
 # booksy-bot
 
-Bot na Telegramie, który pilnuje wolnych terminów w wybranym salonie na [Booksy](https://booksy.com) daje znać, gdy coś się zwolni, i może zarezerwować termin.
+Bot na Telegramie, który pilnuje wolnych terminów w wybranym salonie na [Booksy](https://booksy.com), daje znać, gdy coś się zwolni, i może zarezerwować termin.
 Inspirowany [dyrkin/luxmed-bot](https://github.com/dyrkin/luxmed-bot).
 
 > Projekt prywatny, nieoficjalny, niepowiązany z Booksy. Używaj tylko na własnym koncie, z rzadkim odpytywaniem
@@ -17,15 +17,20 @@ Inspirowany [dyrkin/luxmed-bot](https://github.com/dyrkin/luxmed-bot).
 - `/visits`: Twoje nadchodzące wizyty w Booksy (także umówione w aplikacji) z przyciskiem „❌ Odwołaj”.
 - Okno zapisów (`FAST_WINDOW`): dla salonów, które otwierają kalendarz o stałej porze, bot w tym oknie sprawdza
   autorezerwacje co kilka sekund.
-- Alert, gdy sesja Booksy wygaśnie, i przypomnienie w ostatniej godzinie przed oknem zapisów, jeśli token nie działa.
+- Alert, gdy sesja Booksy wygaśnie. Godzinę przed oknem zapisów każdy, kto ma autorezerwację, dostaje wiadomość, czy token
+  działa. Brak tej wiadomości oznacza, że bot nie działa.
 
 ### Zasady bezpieczeństwa rezerwacji
 
 - Terminy z przedpłatą, kaucją albo opłatą za odwołanie: bot ich nie rezerwuje, tylko powiadamia.
 - Przed każdą rezerwacją świeże sprawdzenie terminu i godziny.
 - Jedna próba na termin, zapisana w bazie przed wysłaniem — podwójne kliknięcie nie robi drugiej wizyty.
+- Termin zajęty w ostatniej chwili (także między sprawdzeniem a rezerwacją): autorezerwacja od razu próbuje następnego.
 - Brak pewnej odpowiedzi od Booksy (timeout, błąd serwera) → bez ponawiania; bot sprawdza listę Twoich wizyt,
-  a gdy jej tam nie ma, prosi o sprawdzenie w aplikacji.
+  a gdy jej tam nie ma, prosi o sprawdzenie w aplikacji. Najwcześniej po 30 minutach (sam, gdy działa autorezerwacja w tym salonie, albo gdy klikniesz ponownie)
+  porównuje jeszcze raz i odblokowuje termin, jeśli wizyty nie ma.
+- Wizyta zarezerwowana przez bota, a odwołana albo przełożona w aplikacji: gdy działa autorezerwacja w tym salonie, bot to
+  zauważa i pisze o tym. Od następnego sprawdzenia może zająć w tym miesiącu inny termin; wyłączysz ją w `/list`.
 - Odwołanie: najpierw pytanie z aktualnymi danymi wizyty, potem jedno żądanie i sprawdzenie wyniku.
 
 ## Uruchomienie
@@ -52,7 +57,7 @@ Uzupełnij `.env`:
 Bot przysyła kod zakładki (bookmarklet). Zapisujesz go raz jako zakładkę w przeglądarce telefonu. Potem: zaloguj się na
 booksy.com, otwórz zakładkę, stuknij dowolną kategorię albo salon — zakładka łapie `X-Access-Token` z pierwszego zapytania
 strony do API, kopiuje `/token …` i otwiera Telegram; wklejasz i wysyłasz (bot usuwa tę wiadomość). Działa dla właściciela
-(nadpisuje token z `.env`) i dla znajomych.
+i dla znajomych. U właściciela wygrywa nowszy token: ten z `/token` albo ten, który później wkleisz do `.env`.
 
 Start:
 
@@ -94,7 +99,8 @@ Bot może działać 24/7 jako lokalny dodatek HA (`homeassistant-addon/`). Wymag
 3. W HA: Ustawienia → Aplikacje → Zainstaluj aplikację → ⋮ → Sprawdź aktualizacje → **Booksy bot** (Lokalne) → Zainstaluj → Uruchom.
 4. Zatrzymaj bota na komputerze — dwa naraz kłócą się o wiadomości z Telegrama.
 
-Aktualizacja kodu: `deploy.ps1` (bez `-WithData`, inaczej nadpisze bazę) i „Przebuduj” przy dodatku.
+Aktualizacja kodu: `deploy.ps1` (bez `-WithData`, inaczej nadpisze bazę) i „Przebuduj” przy dodatku. Skrypt najpierw
+uruchamia testy i przerywa, gdy nie przechodzą.
 Włącz przy dodatku **Watchdog** — po awarii procesu HA uruchomi bota ponownie.
 Dane bota leżą w `/homeassistant/booksy-bot/` (`.env`, baza) — token zmieniasz tam, np. dodatkiem File editor.
 

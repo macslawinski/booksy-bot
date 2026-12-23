@@ -4,6 +4,8 @@ import random
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
+PRECHECK_S = 3600          # tokens are checked this long before the window
+
 
 def _easter(y: int) -> date:
     """Gregorian Easter Sunday (anonymous algorithm)."""
@@ -93,7 +95,7 @@ class FastWindow:
     def precheck_due(self, now: datetime) -> bool:
         """The last hour before today's window: time to check tokens."""
         to_start = self.seconds_to_start(now)
-        return to_start is not None and to_start <= 3600
+        return to_start is not None and to_start <= PRECHECK_S
 
 
 def next_delay(now: datetime, min_s: float, max_s: float, window: FastWindow | None) -> float:
@@ -101,4 +103,8 @@ def next_delay(now: datetime, min_s: float, max_s: float, window: FastWindow | N
         return window.seconds * random.uniform(0.7, 1.3)        # jitter: not a fixed machine rhythm
     delay = random.uniform(min_s, max_s)
     to_start = window and window.seconds_to_start(now)
-    return min(delay, to_start) if to_start is not None else delay   # wake up exactly when the window opens
+    if to_start is None:
+        return delay
+    if to_start > PRECHECK_S:
+        to_start -= PRECHECK_S                                 # first stop: the token check an hour before
+    return min(delay, to_start)                                # wake up exactly when the window opens
