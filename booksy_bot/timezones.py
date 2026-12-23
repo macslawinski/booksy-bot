@@ -8,6 +8,11 @@ from zoneinfo import ZoneInfo
 SERVICE_TZ = ZoneInfo("Europe/Warsaw")
 
 
+def today() -> date:
+    """Call as timezones.today(), so tests replace it in one place."""
+    return datetime.now(SERVICE_TZ).date()
+
+
 class NonexistentLocalTime(ValueError):
     """Wall-clock time skipped by the spring DST jump (e.g. 02:30 on the last Sunday of March)."""
 

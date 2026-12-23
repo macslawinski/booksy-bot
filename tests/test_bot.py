@@ -8,7 +8,9 @@ import httpx
 import pytest
 
 import booksy_bot.bot as botmod
+import booksy_bot.monitor as monitormod
 import booksy_bot.storage as storagemod
+from booksy_bot import timezones
 from booksy_bot.bot import Bot, Query, check_monitor, fold, parse_dates, parse_times
 from booksy_bot.storage import Storage
 from booksy_bot.telegram import Telegram, TelegramError
@@ -23,7 +25,7 @@ NOW = date(2026, 11, 25)
 
 @pytest.fixture(autouse=True)
 def fixed_today(monkeypatch):
-    monkeypatch.setattr(botmod, "today", lambda: NOW)
+    monkeypatch.setattr(timezones, "today", lambda: NOW)
 
 
 def booksy(slots=SLOTS, business=BUSINESS):
@@ -191,7 +193,7 @@ def test_check_all_alerts_once_on_expired_token():
 def test_expired_token_alert_says_how_long_it_lived():
     storage = Storage(":memory:")
     add(storage)
-    storage.set_token(OWNER, "t", "fp")
+    storage.set_token(OWNER, "t")
     storage.db.execute("update user set token_set_at = datetime('now', '-3 days')")
     tg = FakeTg()
     asyncio.run(Bot(tg, make_client(lambda req: httpx.Response(401)), storage, OWNER).check_all())
@@ -208,10 +210,17 @@ def test_pre_window_check_reminds_only_autobook_people_with_expired_token():
     asyncio.run(bot.check_all())                                 # told once already
     asyncio.run(bot.pre_window_check())
     assert len(tg.sent) == 2 and "Za niecałą godzinę" in tg.sent[1][1]
-    bot, _ = new_bot()
-    add(bot.storage, autobook=True)
-    asyncio.run(bot.pre_window_check())
-    assert bot.tg.sent == []                                     # token works: stay quiet
+
+
+@pytest.mark.parametrize("answer,expected", [(httpx.Response(200, json={"bookings": []}), "Token działa, autorezerwacje: 2"),
+                                             (httpx.Response(503), "Booksy teraz nie odpowiada")])
+def test_pre_window_check_always_says_how_it_went(answer, expected):
+    storage = Storage(":memory:")
+    add(storage, autobook=True)
+    add(storage, autobook=True)
+    tg = FakeTg()
+    asyncio.run(Bot(tg, make_client(lambda req: answer), storage, OWNER).pre_window_check())
+    assert len(tg.sent) == 1 and expected in tg.sent[0][1]       # silence would mean: the bot is dead
 
 
 # ---------- conversation ----------
@@ -315,6 +324,8 @@ def test_list_has_stop_buttons():
     ("/watch 100001 300001 -1 365", "liczba dni"),
     ("/watch 100001 300001 -1 7 1200 900", "zły zakres godzin"),
     ("/watch 100001 300001 -1 20261101-20261120 0 1440", "minął"),
+    ("/watch 100001 300001 -1 20261201-20281201 0 1440", "najwyżej 92 dni"),
+    ("/watch 100001 300001 -1 20261210-20261201 0 1440", "przed początkową"),
     ("/watch salon 1", "Błąd"),
 ])
 def test_watch_validates(text, expected):
@@ -341,13 +352,13 @@ def test_telegram_errors_never_contain_token():
 def test_one_broken_monitor_or_failed_message_does_not_stop_the_cycle(monkeypatch):
     bot, storage = new_bot()
     broken, ok, ok2 = add(storage), add(storage), add(storage)
-    real = botmod.check_monitor
+    real = monitormod.check_monitor
     async def flaky(client, storage, m, *a, **kw):
         if m.id == broken.id:
             raise RuntimeError("bug")                            # anything unexpected
         return await real(client, storage, m, *a, **kw)
-    monkeypatch.setattr(botmod, "check_monitor", flaky)
-    monkeypatch.setattr(botmod.random, "uniform", lambda a, b: 0)
+    monkeypatch.setattr(monitormod, "check_monitor", flaky)
+    monkeypatch.setattr(monitormod.random, "uniform", lambda a, b: 0)
     sent = []
     async def send(chat_id, text, buttons=None):
         sent.append(text)
@@ -454,3 +465,80 @@ def test_rehearse_only_for_the_owner_and_ends_with_a_summary(monkeypatch):
     assert "Kończę próbę" in run(bot, "/rehearse stop")
     asyncio.run(bot.end_rehearsal())
     assert "Próba zakończona" in bot.tg.sent[-1][1] and bot.rehearsal_until is None
+
+
+# ---------- owner's token and fingerprint ----------
+
+@pytest.fixture
+def env_file(tmp_path, monkeypatch):
+    """The bot reads .env from the working directory."""
+    monkeypatch.chdir(tmp_path)
+    for k in ("BOOKSY_ACCESS_TOKEN", "BOOKSY_FINGERPRINT"):
+        monkeypatch.delenv(k, raising=False)
+    return lambda text: (tmp_path / ".env").write_text(text, encoding="utf-8")
+
+
+def test_the_newer_owner_token_wins(env_file):
+    storage = Storage(":memory:")
+    token = lambda: botmod.owner_token(storage, OWNER)
+    env_file("BOOKSY_ACCESS_TOKEN=env-1")
+    assert token() == "env-1"
+    bot = Bot(FakeTg(), booksy(), storage, OWNER)
+    run(bot, "/token " + "phone-1" * 4)
+    assert token() == "phone-1" * 4
+    env_file("BOOKSY_ACCESS_TOKEN=env-1\nFAST_WINDOW=R 19:59-20:10 5")   # another setting edited: the old token there stays old
+    assert token() == "phone-1" * 4
+    env_file("")                                                  # .env caught half-saved
+    assert token() == "phone-1" * 4
+    env_file("BOOKSY_ACCESS_TOKEN=env-2")                         # pasted after the alert, as it says
+    assert token() == "env-2" and storage.token_set_at(OWNER) is None
+    run(bot, "/token " + "phone-2" * 4)
+    assert token() == "phone-2" * 4
+
+
+def test_owner_token_sent_before_the_upgrade_is_kept(env_file):
+    storage = Storage(":memory:")
+    storage.set_token(OWNER, "phone")                             # env_token null, as after the migration
+    env_file("BOOKSY_ACCESS_TOKEN=old-env")
+    assert botmod.owner_token(storage, OWNER) == "phone" == botmod.owner_token(storage, OWNER)
+    env_file("BOOKSY_ACCESS_TOKEN=new-env")
+    assert botmod.owner_token(storage, OWNER) == "new-env"
+
+
+def test_owner_fingerprint_survives_a_restart(env_file, monkeypatch, tmp_path):
+    db = str(tmp_path / "bot.sqlite3")
+    first = botmod.owner_fingerprint(Storage(db), OWNER)
+    assert first and botmod.owner_fingerprint(Storage(db), OWNER) == first
+    monkeypatch.setenv("BOOKSY_FINGERPRINT", "from-env")
+    assert botmod.owner_fingerprint(Storage(db), OWNER) == "from-env"
+
+
+def test_friend_client_reads_the_token_on_every_request(env_file, monkeypatch):
+    monkeypatch.setenv("BOOKSY_API_KEY", "k")
+    monkeypatch.setenv("BOOKSY_ACCESS_TOKEN", "owners")
+    storage = Storage(":memory:")
+    storage.add_user(222, "Ania")
+    client = botmod.friend_client(storage, 222)
+    assert client._http._token_provider() is None                 # never the owner's
+    storage.set_token(222, "hers")
+    assert client._http._token_provider() == "hers"
+    assert client._http._client.headers["X-Fingerprint"] == storage.user(222)[2]
+
+
+# ---------- errors shown to the user ----------
+
+def test_booksy_error_is_shown_in_its_own_words():
+    bot, _ = new_bot()
+    body = {"errors": [{"code": "required", "field": "recurring", "description": "to pole jest <wymagane>"}]}
+    bot.client = make_client(lambda req: httpx.Response(400, json=body))
+    assert run(bot, "/visits") == "⚠️ Błąd: recurring: to pole jest &lt;wymagane&gt;"
+    bot.client = make_client(lambda req: httpx.Response(400, json={"errors": "?"}))
+    assert "HTTP 400" in run(bot, "/visits")
+
+
+def test_every_command_in_the_menu_and_buttons_exists():
+    from booksy_bot.texts import BOT_COMMANDS
+    assert {"/" + c["command"] for c in BOT_COMMANDS} <= set(botmod.COMMANDS)
+    bot, _ = new_bot()
+    for text in ("/pick 1", "/stop", "/stop x", "/kick", "/nope", "/"):
+        assert run(bot, text) == botmod.UNKNOWN

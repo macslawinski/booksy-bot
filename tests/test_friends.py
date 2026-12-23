@@ -7,7 +7,8 @@ import httpx
 import pytest
 
 import booksy_bot.booking as bookingmod
-import booksy_bot.bot as botmod
+import booksy_bot.monitor as monitormod
+from booksy_bot import timezones
 from booksy_bot.bot import Bot
 from booksy_bot.storage import Storage
 from booksy_bot.timezones import SERVICE_TZ
@@ -23,7 +24,7 @@ TOKEN = "friend-token-" + "x" * 20
 @pytest.fixture(autouse=True)
 def fixed_now(monkeypatch):
     monkeypatch.setattr(bookingmod, "now", lambda: NOW)
-    monkeypatch.setattr(botmod, "today", lambda: NOW.date())
+    monkeypatch.setattr(timezones, "today", lambda: NOW.date())
 
 
 def api(name, log, slots=SLOTS):
@@ -141,7 +142,7 @@ def test_expired_friend_token_does_not_stop_the_owner(setup, monkeypatch):
     bot._friend_clients[FRIEND] = make_client(lambda req: httpx.Response(401))
     storage.add_monitor(FRIEND, 100001, "S", "u", 300001, "X", -1, 4)
     storage.add_monitor(OWNER, 100001, "S", "u", 300001, "X", -1, 4)
-    monkeypatch.setattr(botmod.random, "uniform", lambda a, b: 0)   # no pause between monitors
+    monkeypatch.setattr(monitormod.random, "uniform", lambda a, b: 0)   # no pause between monitors
     asyncio.run(bot.check_all())
     assert any(c == FRIEND and "/login" in t for c, t in tg.sent)
     assert any(c == OWNER and "Powiadomię" in t for c, t in tg.sent)
@@ -161,8 +162,8 @@ def test_kick_removes_token_and_monitors(setup):
 
 def test_booked_months_are_per_person():
     s = Storage(":memory:")
-    s.start_booking(100001, "2026-12-03T10:00:00+01:00", OWNER)
-    s.finish_booking(100001, "2026-12-03T10:00:00+01:00", "confirmed")
+    s.start_booking(100001, -1, "2026-12-03T10:00:00+01:00", OWNER)
+    s.finish_booking(100001, -1, "2026-12-03T10:00:00+01:00", "confirmed")
     assert s.booked_months(100001, OWNER) == {"2026-12"} and s.booked_months(100001, FRIEND) == set()
 
 

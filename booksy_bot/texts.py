@@ -1,5 +1,12 @@
-"""Texts the bot sends: help, phone login instructions with the bookmarklet, the "/" command menu."""
+"""Texts the bot sends: help, phone login instructions with the bookmarklet, the "/" command menu, slots and buttons."""
+import html
 import urllib.parse
+from datetime import datetime
+
+from booksy_bot.api.client import ANY_STAFFER
+from booksy_bot.booking import BookArgs
+from booksy_bot.query import Query
+from booksy_bot.storage import Monitor
 
 HELP = """<b>Booksy bot</b> – szuka wolnych terminów, powiadamia o nowych i rezerwuje po Twoim potwierdzeniu.
 
@@ -100,3 +107,50 @@ BOT_COMMANDS = [{"command": "list", "description": "Aktywne powiadomienia"},
                 {"command": "status", "description": "Stan bota, token, okno zapisów"},
                 {"command": "login", "description": "Podłącz konto Booksy z telefonu"},
                 {"command": "help", "description": "Jak korzystać z bota"}]
+
+
+# ---------- slots, monitors, buttons ----------
+
+Buttons = list[list[dict]]
+Reply = str | tuple[str, Buttons]
+
+
+def button(label: str, command: str) -> list[dict]:
+    """One-button row; pressing it sends `command` back through Bot.handle (callback_data limit: 64 bytes)."""
+    return [{"text": label[:60], "callback_data": command}]
+
+
+def grid(items: list[tuple[str, str]], per_row: int = 5) -> Buttons:
+    """Short buttons (label, command) several per row, e.g. service numbers."""
+    return [[{"text": label, "callback_data": cmd} for label, cmd in items[i:i + per_row]]
+            for i in range(0, len(items), per_row)]
+
+
+WEEKDAYS = ("pon", "wt", "śr", "czw", "pt", "sob", "niedz")
+
+
+def fmt_slot(iso: str) -> str:
+    """'pt 27.11, 14:00' – Polish weekday regardless of the server locale."""
+    t = datetime.fromisoformat(iso)
+    return f"{WEEKDAYS[t.weekday()]} {t:%d.%m}, {t:%H:%M}"
+
+
+def fmt_slots(slots: list[str], limit: int = 10) -> str:
+    lines = [f"• {fmt_slot(s)}" for s in slots[:limit]]
+    if len(slots) > limit:
+        lines.append(f"… i {len(slots) - limit} więcej")
+    return "\n".join(lines)
+
+
+def describe(m: Monitor) -> str:
+    who = "dowolny pracownik, " if m.staffer_id == ANY_STAFFER else ""   # a chosen staffer is part of service_name
+    return f"#{m.id} {'🤖 ' if m.autobook else ''}<b>{html.escape(m.service_name)}</b> – {html.escape(m.business_name)} ({who}{Query.of(m).scope()})"
+
+
+def book_buttons(business_id: int, variant_id: int, staffer_id: int, slots: list[str], limit: int = 5) -> Buttons:
+    return [button(f"📅 Rezerwuj {fmt_slot(s)}", f"/book {BookArgs.of(business_id, variant_id, staffer_id, s).encode()}")
+            for s in slots[:limit]]
+
+
+def salon_link(url: str) -> str:
+    return f'\n<a href="{html.escape(url)}">Otwórz salon na Booksy</a>'

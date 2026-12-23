@@ -21,9 +21,17 @@ M = TypeVar("M", bound=BaseModel)
 
 
 class ApiError(Exception):
-    def __init__(self, msg: str, status: int | None = None):
+    def __init__(self, msg: str, status: int | None = None, errors: list[dict] | None = None):
         super().__init__(msg)
         self.status = status
+        self.errors = errors or []      # Booksy's own [{"code", "field", "description"}], masked
+
+    @property
+    def reason(self) -> str:
+        """What Booksy said, for the user; the technical message when it said nothing readable."""
+        said = [": ".join(str(e[k]) for k in ("field", "description") if e.get(k)) if e.get("description") else str(e.get("code") or "")
+                for e in self.errors]
+        return "; ".join(filter(None, said)) or str(self)
 
 
 class SessionExpired(ApiError):
@@ -65,6 +73,14 @@ def _mask_body(content: bytes | str | None, limit: int = 2000) -> str:
         return json.dumps(mask(json.loads(text)), ensure_ascii=False)[:limit]
     except ValueError:
         return mask(text)[:limit]
+
+
+def _errors(r: httpx.Response) -> list[dict]:
+    try:
+        found = r.json()["errors"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    return [mask(e) for e in found if isinstance(e, dict)] if isinstance(found, list) else []
 
 
 # ---------- core ----------
@@ -182,7 +198,8 @@ class HttpCore:
                 await self._sleep(self._delay(attempt))
                 continue
             if resp.status_code >= 400:
-                raise ApiError(f"{method} {path}: HTTP {resp.status_code}: {_mask_body(resp.content, 500)}", resp.status_code)
+                raise ApiError(f"{method} {path}: HTTP {resp.status_code}: {_mask_body(resp.content, 500)}", resp.status_code,
+                               _errors(resp))
 
             try:
                 return model.model_validate(resp.json())

@@ -55,8 +55,8 @@ def booksy(on_cancel=None, cancels=True, can_cancel=True):
 
 def setup(**kw):
     storage = Storage(":memory:")
-    storage.start_booking(100001, SLOT, OWNER)
-    storage.finish_booking(100001, SLOT, "confirmed", UID)
+    storage.start_booking(100001, 200001, SLOT, OWNER)
+    storage.finish_booking(100001, 200001, SLOT, "confirmed", UID)
     client, calls = booksy(**kw)
     return Bot(FakeTg(), client, storage, OWNER), storage, calls
 
@@ -78,7 +78,7 @@ def test_visits_cancel_confirm_then_cancelled_once():
     assert "✅ Odwołano wizytę 11.12 11:00" in run(bot, f"/cancelok {UID}")
     assert cancel_posts(calls) == [("POST", CANCEL_PATH, {"action": "cancel", "_version": 1795690523485, "no_thumbs": "true"})]
     assert storage.booked_months(100001, OWNER) == set()
-    assert storage.start_booking(100001, SLOT, OWNER) is None                 # the slot can be booked again
+    assert storage.start_booking(100001, 200001, SLOT, OWNER) is None                 # the slot can be booked again
     assert "nie jest już aktywna" in run(bot, f"/cancelok {UID}")             # double click: no second cancel
     assert len(cancel_posts(calls)) == 1
     assert run(bot, "/visits") == "Brak nadchodzących wizyt."

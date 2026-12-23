@@ -60,3 +60,10 @@ def test_time_slots_retried_after_server_error():
 
     asyncio.run(make_client(handler).time_slots(100001, 300001, date(2026, 11, 27), date(2026, 11, 30)))
     assert len(calls) == 2  # idempotent=True: read-only POST may be resent
+
+
+def test_a_time_skipped_by_the_march_jump_does_not_hide_the_other_slots():
+    day = {"date": "2026-03-29", "slots": [{"t": "01:30"}, {"t": "02:30"}, {"t": "03:30"}]}
+    r = asyncio.run(make_client(lambda req: httpx.Response(200, json={"time_slots": [day]})).time_slots(
+        1, 2, date(2026, 3, 29), date(2026, 3, 29)))
+    assert [f"{s:%H:%M}" for s in r.days[0].starts()] == ["01:30", "03:30"]
